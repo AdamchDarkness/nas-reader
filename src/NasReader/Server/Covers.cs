@@ -2,9 +2,6 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using SharpCompress.Archives;
-using Windows.Data.Pdf;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace NasReader.Server;
 
@@ -163,21 +160,9 @@ public static class Covers
 
     static async Task<byte[]?> FromPdfAsync(string file)
     {
-        await using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.RandomAccess);
-        var doc = await PdfDocument.LoadFromStreamAsync(fs.AsRandomAccessStream());
+        using var doc = await PdfDoc.OpenAsync(file);
         if (doc.PageCount == 0) return null;
-        using var page = doc.GetPage(0);
-        using var stream = new InMemoryRandomAccessStream();
-        await page.RenderToStreamAsync(stream, new PdfPageRenderOptions
-        {
-            DestinationWidth = Width,
-            DestinationHeight = (uint)(Width * page.Size.Height / Math.Max(1, page.Size.Width)),
-            BitmapEncoderId = BitmapEncoder.JpegEncoderId,
-        });
-        stream.Seek(0);
-        using var ms = new MemoryStream();
-        await stream.AsStreamForRead().CopyToAsync(ms);
-        return ms.ToArray();
+        return await doc.RenderJpegAsync(0, (_, _) => Width);
     }
 
     static async Task<(byte[]?, BookMeta?)> FromEpubAsync(string file, bool needCover)

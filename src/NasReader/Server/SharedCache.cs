@@ -20,7 +20,7 @@ public static class SharedCache
     public static volatile int Pending;
 
     static bool Enabled => Settings.Current.UsesSync;
-    static string Dir => Sync.Folder(Settings.Current);
+    static string Dir => Sync.LocalFolder(Settings.Current);
     static string CoversDir => Path.Combine(Dir, "covers");
 
     public static void Start()

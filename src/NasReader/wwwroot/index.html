@@ -590,8 +590,9 @@ mark { background: color-mix(in srgb, var(--accent) 40%, transparent); color: in
 "use strict";
 const APP = !!window.NAS_APP;
 const ANDROID = !!window.NAS_ANDROID;
-/** The Windows app can show files in Explorer and hand them to other programs. */
+/** The Windows and Mac apps can show files in Explorer / the Finder and hand them to other programs. */
 const DESKTOP = APP && !ANDROID;
+const MAC = !!window.NAS_MAC;
 
 /* ======================================================================= utils */
 const $ = (s, el = document) => el.querySelector(s);
@@ -1941,7 +1942,7 @@ function showSheet(id) {
       <div class="btns" style="margin-top:0">
         ${p ? `<button class="btn ghost" data-sheet="unread">${ico("undo")}Marquer comme non lu</button>` : `<button class="btn ghost" data-sheet="done">${ico("check")}Marquer comme lu</button>`}
         ${node ? `<button class="btn ghost" data-sheet="series">${ico("folder")}Voir la série</button>` : ""}
-        ${DESKTOP ? `<button class="btn ghost" data-sheet="reveal">${ico("folder")}Explorateur</button>` : ""}
+        ${DESKTOP ? `<button class="btn ghost" data-sheet="reveal">${ico("folder")}${MAC ? "Finder" : "Explorateur"}</button>` : ""}
       </div>
     </div></div>`;
   document.body.append(bg);
@@ -1987,7 +1988,7 @@ async function renderSettings(v) {
       <div class="checks" id="roots">${all.map((p, i) => `<label class="check"><input type="checkbox" id="root${i}" value="${esc(p)}" ${roots.includes(p) ? "checked" : ""}><span title="${esc(p)}">${esc(p.split("\\").pop())}</span></label>`).join("")}</div>
       <div class="row"><input class="txt" id="addroot" placeholder="\\\\lord_of_adam\\Partage\\Sous-dossier" style="flex:1;min-width:220px"><button class="btn ghost" id="addrootBtn">Ajouter</button></div></div>
     ${DESKTOP ? `<div class="field"><span class="lbl">Autres dossiers</span>
-      <p class="hint">Des dossiers de ce PC (D:\\BD) ou de la NAS d'un ami (\\\\nas-ami\\Comics). Nas Reader les lit sans jamais rien y écrire, et ils restent sur ce PC : ils ne sont pas envoyés au téléphone ni à la tablette. Pour la NAS d'un ami, ouvre-la une fois dans l'Explorateur Windows avec son compte.</p>
+      <p class="hint">${MAC ? "Des dossiers de ce Mac (~/BD) ou de la NAS d'un ami. Nas Reader les lit sans jamais rien y écrire, et ils restent sur ce Mac : ils ne sont pas envoyés au téléphone ni à la tablette. Pour la NAS d'un ami, connecte-la d'abord dans le Finder (Aller → Se connecter au serveur)." : "Des dossiers de ce PC (D:\\BD) ou de la NAS d'un ami (\\\\nas-ami\\Comics). Nas Reader les lit sans jamais rien y écrire, et ils restent sur ce PC : ils ne sont pas envoyés au téléphone ni à la tablette. Pour la NAS d'un ami, ouvre-la une fois dans l'Explorateur Windows avec son compte."}</p>
       <div class="rows" id="extraRows"></div>
       <div class="row"><input class="txt" id="addextra" placeholder="D:\\BD ou \\\\nas-ami\\Comics" style="flex:1;min-width:220px"><button class="btn ghost" id="pickExtra">${ico("folder")}Parcourir…</button><button class="btn ghost" id="addExtraBtn">${ico("plus")}Ajouter</button></div></div>` : ""}
     <div class="field"><label for="excl">Dossiers ignorés</label><input class="txt" id="excl" value="${esc(s.excludeFolders.join(", "))}"><p class="hint">Noms de dossiers séparés par des virgules. La corbeille #recycle et _Doublons sont ignorés par défaut.</p></div>
@@ -2238,7 +2239,7 @@ function bookMenu(b, x, y) {
     ${offlineVersion(b) || dlJob(b) ? `<button data-m="dl-remove">${ico("close")}Supprimer le téléchargement</button>` : `<button data-m="dl">${ico("download")}Télécharger sur l'appareil</button>`}
     ${p ? `<button data-m="reset">${ico("undo")}Marquer comme non lu</button>` : `<button data-m="done">${ico("check")}Marquer comme lu</button>`}
     <button data-m="series">${ico("folder")}Voir la série</button>
-    ${DESKTOP ? `<button data-m="reveal">${ico("folder")}Afficher dans l'Explorateur</button><button data-m="ext">${ico("ext")}Ouvrir avec l'application Windows</button>` : ""}`;
+    ${DESKTOP ? `<button data-m="reveal">${ico("folder")}${MAC ? "Afficher dans le Finder" : "Afficher dans l'Explorateur"}</button><button data-m="ext">${ico("ext")}${MAC ? "Ouvrir avec l'application par défaut" : "Ouvrir avec l'application Windows"}</button>` : ""}`;
   document.body.append(m);
   const r = m.getBoundingClientRect();
   m.style.left = Math.min(x, innerWidth - r.width - 8) + "px"; m.style.top = Math.min(y, innerHeight - r.height - 8) + "px";
@@ -2415,7 +2416,7 @@ function closeReader(rerender = true) {
 function readerError(msg, b) {
   R.el.querySelector(".rload")?.remove();
   R.el.insertAdjacentHTML("beforeend", `<div class="rerr"><div><h2>Lecture impossible</h2><p>${esc(msg)}</p>
-    <div class="btns">${DESKTOP ? `<button class="btn primary" data-r="ext">${ico("ext")}Ouvrir avec Windows</button>` : ""}<button class="btn ghost" data-r="close" style="border-color:#2a2e3c;color:#eceef4">Fermer</button></div></div></div>`);
+    <div class="btns">${DESKTOP ? `<button class="btn primary" data-r="ext">${ico("ext")}${MAC ? "Ouvrir avec l'application par défaut" : "Ouvrir avec Windows"}</button>` : ""}<button class="btn ghost" data-r="close" style="border-color:#2a2e3c;color:#eceef4">Fermer</button></div></div></div>`);
 }
 
 /** Opens a book. Unless `exact`, picks the version you were reading (or the best format). */
@@ -2437,7 +2438,7 @@ async function openBook(id, exact = false) {
   if (b.fmt === "mobi" || b.fmt === "azw3") return readerError(`Le format ${b.fmt.toUpperCase()} (Kindle) ne s'affiche pas dans Nas Reader. Ouvre-le avec Calibre ou l'application Kindle.`, b);
   try {
     R.pages = APP ? (await api(`/api/book/${b.id}/open`)).pages : S.progress[b.id]?.pages || 18 + (hash(b.id) % 14);
-  } catch (e) { return readerError(b.fmt === "cba" ? `Cette archive CBA est au format ACE, que Nas Reader ne sait pas lire.${DESKTOP ? " Ouvre-la avec Windows (WinRAR la lit)" : " Ouvre-la sur le PC"} ou convertis-la en CBZ.` : e.message, b); }
+  } catch (e) { return readerError(b.fmt === "cba" ? `Cette archive CBA est au format ACE, que Nas Reader ne sait pas lire.${MAC ? " Ouvre-la avec une autre application (The Unarchiver la lit)" : DESKTOP ? " Ouvre-la avec Windows (WinRAR la lit)" : " Ouvre-la sur le PC"} ou convertis-la en CBZ.` : e.message, b); }
   if (R.el !== el) return;
   el.querySelector(".rload").remove();
   RS.mode = b.kind === "webtoon" ? store.get("modeWebtoon", "webtoon") : RS.gmode;
@@ -3235,6 +3236,9 @@ const EN = {
   "Retirer des favoris": "Remove from favorites", "Retirer de « À lire »": "Remove from “To read”", "Ajouter à « À lire »": "Add to “To read”",
   "Supprimer le téléchargement": "Remove the download", "Télécharger sur l'appareil": "Download to this device",
   "Afficher dans l'Explorateur": "Show in Explorer", "Ouvrir avec l'application Windows": "Open with the Windows app",
+  "Afficher dans le Finder": "Show in Finder", "Ouvrir avec l'application par défaut": "Open with the default app",
+  "Des dossiers de ce Mac (~/BD) ou de la NAS d'un ami. Nas Reader les lit sans jamais rien y écrire, et ils restent sur ce Mac : ils ne sont pas envoyés au téléphone ni à la tablette. Pour la NAS d'un ami, connecte-la d'abord dans le Finder (Aller → Se connecter au serveur).":
+    "Folders on this Mac (~/Comics) or on a friend's NAS. Nas Reader only reads them, never writes there, and they stay on this Mac: they are not sent to the phone or the tablet. For a friend's NAS, connect it first in the Finder (Go → Connect to Server).",
   // reader
   "Chargement depuis la NAS…": "Loading from the NAS…", "Page précédente": "Previous page", "Page suivante": "Next page", "Plein écran (F)": "Full screen (F)",
   "Lecture impossible": "Cannot open this book", "Ouvrir avec Windows": "Open with Windows", "Simple": "Single", "Défilement": "Scroll",
@@ -3336,7 +3340,7 @@ const EN_RE = [
   [`^toutes les ${N} minutes$`, "every $1 minutes"], [`^Le livre se fermera dans ${N} minutes$`, "The book will close in $1 minutes"],
   [`^Le livre se ferme dans ${N} s$`, "The book closes in $1 s"],
   [`^Ta minuterie de ${N} minutes est finie\\. Ta page est gardée\\.$`, "Your $1-minute timer is over. Your page is kept."],
-  [`^Cette archive CBA est au format ACE, que Nas Reader ne sait pas lire\\.(.*)$`, (m, r) => "This CBA archive uses the ACE format, which Nas Reader cannot read." + (/Windows/.test(r) ? " Open it with Windows (WinRAR can read it) or convert it to CBZ." : " Open it on the PC or convert it to CBZ.")],
+  [`^Cette archive CBA est au format ACE, que Nas Reader ne sait pas lire\\.(.*)$`, (m, r) => "This CBA archive uses the ACE format, which Nas Reader cannot read." + (/Unarchiver/.test(r) ? " Open it with another app (The Unarchiver can read it) or convert it to CBZ." : /Windows/.test(r) ? " Open it with Windows (WinRAR can read it) or convert it to CBZ." : " Open it on the PC or convert it to CBZ.")],
   [`^${N} / ${N} préparées$`, "$1 / $2 ready"], [`^${N} fichiers trouvés$`, "$1 files found"],
   [`^${N} titres?$`, (m, n) => `${n} title${/^1$/.test(n.trim()) ? "" : "s"}`], [`^Dernier scan (.+)$`, "Last scan $1"],
   [`^Tu peux lire tes ${N} livres? téléchargés?\\. Le reste s'ouvrira de retour à la maison\\.$`, "You can read your $1 downloaded books. The rest will open back home."],

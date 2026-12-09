@@ -2,9 +2,6 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SharpCompress.Archives;
-using Windows.Data.Pdf;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace NasReader.Server;
 
@@ -88,7 +85,7 @@ public static class Books
         if (Offline.File_(book) is { } offline) return offline;
         var local = Path.Combine(Paths.Files, book.Id + "." + book.Fmt);
         var fi = new FileInfo(local);
-        return fi.Exists && fi.Length == book.Size ? local : book.Path;
+        return fi.Exists && fi.Length == book.Size ? local : Platform.Local(book.Path);
     }
 
     /// <summary>EPUB and MOBI are handed to the reader as whole files, so they are copied first.</summary>
@@ -103,7 +100,7 @@ public static class Books
             return local;
         }
         var tmp = local + ".part";
-        await using (var src = new FileStream(book.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
+        await using (var src = new FileStream(Platform.Local(book.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
         await using (var dst = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, true))
             await src.CopyToAsync(dst);
         File.Move(tmp, local, true);
@@ -207,31 +204,7 @@ public static class Books
         catch { return (path, mime); }
     }
 
-    public static async Task<byte[]> ResizeToJpegAsync(Stream input, uint width)
-    {
-        using var ras = new InMemoryRandomAccessStream();
-        // Not disposed on purpose: disposing the wrapper would close the WinRT stream.
-        var w = ras.AsStreamForWrite();
-        await input.CopyToAsync(w);
-        await w.FlushAsync();
-        ras.Seek(0);
-        var dec = await BitmapDecoder.CreateAsync(ras);
-        uint targetW = Math.Min(width, dec.PixelWidth);
-        uint targetH = Math.Max(1, (uint)((ulong)dec.PixelHeight * targetW / Math.Max(1u, dec.PixelWidth)));
-        using var bmp = await dec.GetSoftwareBitmapAsync(
-            BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore,
-            new BitmapTransform { ScaledWidth = targetW, ScaledHeight = targetH, InterpolationMode = BitmapInterpolationMode.Fant },
-            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
-        using var output = new InMemoryRandomAccessStream();
-        var props = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(0.82, Windows.Foundation.PropertyType.Single) };
-        var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output, props);
-        enc.SetSoftwareBitmap(bmp);
-        await enc.FlushAsync();
-        output.Seek(0);
-        using var ms = new MemoryStream();
-        await output.AsStreamForRead().CopyToAsync(ms);
-        return ms.ToArray();
-    }
+    public static Task<byte[]> ResizeToJpegAsync(Stream input, uint width) => Imaging.ResizeToJpegAsync(input, width);
 }
 
 /// <summary>EPUB / MOBI: the reader uses the raw file.</summary>
@@ -396,25 +369,14 @@ public class ArchiveBook : OpenBook
 
 public class PdfBook : OpenBook
 {
-    PdfDocument _doc = null!;
-    FileStream _stream = null!;
+    PdfDoc _doc = null!;
     string _dir = "";
     readonly SemaphoreSlim _render = new(1, 1);
 
     public static async Task<PdfBook> LoadAsync(Book book, string dir)
     {
-        // Windows' PDF engine reads only the parts it needs, straight from the NAS.
-        var fs = new FileStream(Books.Source(book), FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16, FileOptions.RandomAccess);
-        try
-        {
-            var doc = await PdfDocument.LoadFromStreamAsync(fs.AsRandomAccessStream());
-            return new PdfBook { Book = book, _doc = doc, _stream = fs, _dir = dir, Count = (int)doc.PageCount };
-        }
-        catch
-        {
-            fs.Dispose();
-            throw;
-        }
+        var doc = await PdfDoc.OpenAsync(Books.Source(book));
+        return new PdfBook { Book = book, _doc = doc, _dir = dir, Count = doc.PageCount };
     }
 
     public override async Task<(string, string)> GetPageAsync(int index, CancellationToken ct)
@@ -426,20 +388,10 @@ public class PdfBook : OpenBook
         try
         {
             if (File.Exists(path)) return (path, "image/jpeg");
-            using var page = _doc.GetPage((uint)index);
-            var size = page.Size;
             // Landscape pages are usually double spreads: give them more pixels.
-            uint width = size.Width > size.Height ? 2800u : 1800u;
-            using var stream = new InMemoryRandomAccessStream();
-            await page.RenderToStreamAsync(stream, new PdfPageRenderOptions
-            {
-                DestinationWidth = width,
-                DestinationHeight = (uint)(width * size.Height / Math.Max(1, size.Width)),
-                BitmapEncoderId = BitmapEncoder.JpegEncoderId,
-            });
-            stream.Seek(0);
+            var jpeg = await _doc.RenderJpegAsync(index, (w, h) => w > h ? 2800u : 1800u);
             var tmp = path + ".tmp";
-            await using (var fs = File.Create(tmp)) await stream.AsStreamForRead().CopyToAsync(fs, ct);
+            await File.WriteAllBytesAsync(tmp, jpeg, ct);
             File.Move(tmp, path, true);
             return (path, "image/jpeg");
         }
@@ -453,6 +405,6 @@ public class PdfBook : OpenBook
     public override void Dispose()
     {
         _render.Wait(5000);
-        _stream.Dispose();
+        _doc.Dispose();
     }
 }

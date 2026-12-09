@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -68,7 +67,7 @@ public static class Library
         if (!st.UsesSync || st.Roots.Count > 0) return false;
         try
         {
-            var file = Path.Combine(Sync.Folder(st), "library.json");
+            var file = Path.Combine(Sync.LocalFolder(st), "library.json");
             if (!File.Exists(file)) return false;
             LibrarySnapshot? shared;
             using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -92,36 +91,22 @@ public static class Library
         catch (Exception ex) { Log.Error("AdoptShared", ex); return false; }
     }
 
-    public static List<string> DiscoverShares(string nas)
-    {
-        var shares = new List<string>();
-        try
-        {
-            var psi = new ProcessStartInfo("net", $"view \\\\{nas}")
-            {
-                RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage),
-            };
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(15000);
-            foreach (var line in output.Split('\n'))
-            {
-                // "Comics Mangas Livre  Disk           Comics,Mangas,Livre"
-                var idx = line.IndexOf("  Disk", StringComparison.Ordinal);
-                if (idx > 0) shares.Add(line[..idx].Trim());
-            }
-        }
-        catch { }
-        return shares.Select(s => $@"\\{nas}\{s}").ToList();
-    }
+    public static List<string> DiscoverShares(string nas) => Platform.DiscoverShares(nas);
 
     /// <summary>The NAS shares to scan (all of them unless chosen in the settings).</summary>
-    public static List<string> NasRoots(Settings s) =>
-        !s.HasNas ? new() : s.Roots.Count > 0 ? s.Roots : DiscoverShares(s.Nas);
+    public static List<string> NasRoots(Settings s)
+    {
+        if (!s.HasNas) return new();
+        Platform.EnsureNasMounted(s);
+        return s.Roots.Count > 0 ? s.Roots : DiscoverShares(s.Nas);
+    }
+
+    static readonly char[] Seps = ['\\', '/'];
+    /// <summary>The separator a path uses: a backslash for Windows and NAS paths, / for a Mac folder.</summary>
+    static char SepOf(string path) => path.StartsWith('/') ? '/' : '\\';
 
     static List<string> Extras(Settings s) =>
-        s.ExtraFolders.Select(f => f.Trim().TrimEnd('\\')).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        s.ExtraFolders.Select(f => f.Trim().TrimEnd(Seps)).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Scans the NAS and the extra folders; with <paramref name="extrasOnly"/>, only the extra folders.</summary>
     public static void StartScan(bool extrasOnly = false)
@@ -167,21 +152,25 @@ public static class Library
 
         foreach (var root in roots)
         {
-            if (!Directory.Exists(root))
+            // Books keep the path as written in the settings (the NAS path is the same on every device);
+            // the files are read where this computer can open them (on a Mac, under /Volumes).
+            var sep = SepOf(root);
+            var local = Platform.TryLocal(root);
+            if (local == null || !Directory.Exists(local))
             {
                 // A folder that cannot be reached right now (friend's NAS turned off, USB disk unplugged) keeps its books.
-                var prefix = root.TrimEnd('\\') + "\\";
+                var prefix = root.TrimEnd(Seps) + sep;
                 found.AddRange(previous.Where(b => b.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)));
                 Log.Info($"Dossier injoignable, livres gardés : {root}");
                 continue;
             }
-            var stack = new Stack<DirectoryInfo>();
-            stack.Push(new DirectoryInfo(root));
+            var stack = new Stack<(DirectoryInfo dir, string path)>();
+            stack.Push((new DirectoryInfo(local), root.TrimEnd(Seps)));
             while (stack.Count > 0)
             {
                 token.ThrowIfCancellationRequested();
-                var dir = stack.Pop();
-                ScanCurrent = dir.FullName;
+                var (dir, dirPath) = stack.Pop();
+                ScanCurrent = dirPath;
                 IEnumerable<FileSystemInfo> entries;
                 try { entries = dir.EnumerateFileSystemInfos("*", options).ToList(); }
                 catch { continue; }
@@ -189,11 +178,12 @@ public static class Library
                 {
                     if (e is DirectoryInfo d)
                     {
-                        if (!exclude.Contains(d.Name) && !d.Name.StartsWith('.')) stack.Push(d);
+                        if (!exclude.Contains(d.Name) && !d.Name.StartsWith('.')) stack.Push((d, dirPath + sep + d.Name.Normalize()));
                     }
                     else if (e is FileInfo f && Extensions.Contains(f.Extension))
                     {
-                        found.Add(Classify(root, f));
+                        // Names in NFC, as Windows and Android see them (macOS gives decomposed accents): ids stay the same.
+                        found.Add(Classify(root, dirPath + sep + f.Name.Normalize(), f));
                         ScanFound = found.Count;
                     }
                 }
@@ -212,12 +202,16 @@ public static class Library
         Enricher.Restart();
     }
 
-    public static Book Classify(string root, FileInfo f)
+    /// <param name="path">The book's path as kept in the list, below <paramref name="root"/>
+    /// (a NAS path even on a Mac, where <paramref name="f"/> is the mounted file).</param>
+    public static Book Classify(string root, string path, FileInfo f)
     {
         var fmt = f.Extension.TrimStart('.').ToLowerInvariant();
-        var share = root.TrimEnd('\\').Split('\\').Last();
-        var rel = System.IO.Path.GetRelativePath(root, f.DirectoryName!);
-        var folders = rel == "." ? new List<string>() : rel.Split('\\').ToList();
+        var top = root.TrimEnd(Seps);
+        var share = top.Split(Seps).Last();
+        var dirPath = path[..path.LastIndexOfAny(Seps)];
+        var rel = dirPath.Length <= top.Length ? "" : dirPath[(top.Length + 1)..];
+        var folders = rel == "" ? new List<string>() : rel.Split(Seps).ToList();
         folders.Insert(0, share);
 
         string? kind = null;
@@ -258,8 +252,8 @@ public static class Library
             if (clean.Count == 0 || !string.Equals(clean[^1], c, StringComparison.OrdinalIgnoreCase)) clean.Add(c);
 
         return new Book(
-            IdFor(f.FullName),
-            f.FullName,
+            IdFor(path),
+            path,
             System.IO.Path.GetFileNameWithoutExtension(f.Name),
             kind,
             fmt,

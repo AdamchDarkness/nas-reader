@@ -78,7 +78,7 @@ public static class Offline
             var part = Path.Combine(Dir, $"{b.Id}.part");
             try
             {
-                await using (var src = new FileStream(b.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
+                await using (var src = new FileStream(Platform.Local(b.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
                 await using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, true))
                 {
                     var buf = new byte[1 << 20];
@@ -151,7 +151,7 @@ public static class Reach
         Interlocked.Exchange(ref _last, now);
         var s = Settings.Current;
         if (!s.HasNas) return _ok = false;
-        _ok = new[] { s.Nas, s.Nas + ".local" }.Any(h =>
+        _ok = Platform.NasMounted(s) || new[] { s.Nas, s.Nas + ".local" }.Any(h =>
         {
             try
             {

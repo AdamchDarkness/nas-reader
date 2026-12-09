@@ -46,7 +46,7 @@ public static class Log
         var s = Settings.Current;
         var snap = Library.Snapshot;
         return $"""
-            Nas Reader {Updater.CurrentText} · Windows {Environment.OSVersion.Version} · {(Environment.Is64BitProcess ? "x64" : "x86")}
+            Nas Reader {Updater.CurrentText} · {Platform.OsName} · {(Environment.Is64BitProcess ? "x64" : "x86")}
             NAS joignable : {(Reach.Nas() ? "oui" : "non")} · {snap.Books.Count} livres · dernier scan {DateTimeOffset.FromUnixTimeMilliseconds(snap.ScannedAt).LocalDateTime:g}
             Synchro : {(s.SyncEnabled ? "oui" : "non")}{(Sync.LastError != null ? " · " + Sync.LastError : "")}
             Cache : {s.CacheLimitGb} Go max · {Books.CacheSize() / 1_000_000} Mo utilisés

@@ -1,0 +1,57 @@
+# Builds the macOS .dmg on a GitHub Mac.
+# - On each published release (release.ps1 -Publish): the .dmg is added to the release.
+# - By hand: Actions → "macOS (.dmg)" → Run workflow; the .dmg is in the run's artifacts.
+name: macOS (.dmg)
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [mac]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (x.y.z)"
+        required: true
+        default: "1.5.0"
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Version
+        id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ "$EVENT" = "release" ]; then V="${TAG#v}"
+          elif [ -n "$INPUT" ]; then V="$INPUT"
+          else V="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/NasReader.Mac/NasReader.Mac.csproj)"; fi
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version invalide : $V"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build (Intel)
+        run: bash installer/mac/build-mac.sh "${{ steps.v.outputs.version }}" x64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NasReader-${{ steps.v.outputs.version }}-mac
+          path: dist/*.dmg
+
+      - name: Add to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/*.dmg --clobber

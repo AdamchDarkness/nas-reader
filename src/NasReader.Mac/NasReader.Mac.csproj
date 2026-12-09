@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Nas Reader for macOS. Shares the server and the interface of the Windows app
+    (src/NasReader/Server, src/NasReader/wwwroot); only the window and the few
+    Windows-only parts (MacPlatform.cs) differ. Built into a .dmg by build-mac.sh.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NasReader</AssemblyName>
+    <RootNamespace>NasReader</RootNamespace>
+    <Product>Nas Reader</Product>
+    <Version>1.5.0</Version>
+    <Company>AdamchDarkness</Company>
+    <RuntimeIdentifier>osx-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <DefineConstants>$(DefineConstants);MACOS</DefineConstants>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <PackageReference Include="PDFtoImage" Version="5.1.1" />
+    <PackageReference Include="SharpCompress" Version="0.38.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\NasReader\Server\**\*.cs" Link="Server\%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\NasReader\wwwroot\**\*" LogicalName="www/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

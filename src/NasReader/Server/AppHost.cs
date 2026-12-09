@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -84,7 +83,7 @@ public class AppHost
             var html = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\">" +
                        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
                        "<style>html,body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>" +
-                       "<script>window.NAS_APP=true</script></head><body>" + body + "</body></html>";
+                       "<script>window.NAS_APP=true" + Platform.HeadScript + "</script></head><body>" + body + "</body></html>";
             return Results.Content(html, "text/html; charset=utf-8");
         });
         app.MapGet("/lib/{file}", (string file) => Embedded("lib/" + file));
@@ -124,25 +123,13 @@ public class AppHost
         app.MapPost("/api/update/install", () =>
         {
             if (!Updater.Install(relaunch: true)) return Results.Json(new { error = "Aucune mise à jour prête." }, statusCode: 409);
-            var form = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().FirstOrDefault();
-            form?.BeginInvoke(() => System.Windows.Forms.Application.Exit());
+            Platform.Quit();
             return Results.Ok();
         });
 
         app.MapPost("/api/scan", () => { Library.StartScan(); return Results.Ok(); });
-        // "Parcourir…" next to the other folders: the Windows folder picker, shown over the app window.
-        app.MapPost("/api/pick-folder", () =>
-        {
-            var form = System.Windows.Forms.Application.OpenForms.Cast<System.Windows.Forms.Form>().FirstOrDefault();
-            if (form == null) return Results.Json(new { path = (string?)null });
-            string? picked = null;
-            form.Invoke(() =>
-            {
-                using var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Dossier de comics, mangas ou livres à ajouter", UseDescriptionForTitle = true, ShowNewFolderButton = false };
-                if (dlg.ShowDialog(form) == System.Windows.Forms.DialogResult.OK) picked = dlg.SelectedPath;
-            });
-            return Results.Json(new { path = picked });
-        });
+        // "Parcourir…" next to the other folders: the system folder picker.
+        app.MapPost("/api/pick-folder", () => Results.Json(new { path = Platform.PickFolder() }));
 
         app.MapGet("/api/settings", () =>
         {
@@ -205,7 +192,7 @@ public class AppHost
         {
             var file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), $"NasReader-rapport-{DateTime.Now:yyyyMMdd-HHmm}.txt");
             File.WriteAllText(file, Log.Report());
-            Process.Start("explorer.exe", $"/select,\"{file}\"");
+            Platform.Reveal(file);
             return Results.Json(new { file });
         });
         app.MapPost("/api/kv", (Dictionary<string, System.Text.Json.JsonElement?> values) => { UserData.SetKv(values); return Results.Ok(); });
@@ -283,7 +270,7 @@ public class AppHost
         {
             var book = Library.Get(id);
             if (book == null) return Results.NotFound();
-            Process.Start(new ProcessStartInfo(book.Path) { UseShellExecute = true });
+            Platform.OpenFile(Platform.Local(book.Path));
             return Results.Ok();
         });
 
@@ -291,7 +278,7 @@ public class AppHost
         {
             var book = Library.Get(id);
             if (book == null) return Results.NotFound();
-            Process.Start("explorer.exe", $"/select,\"{book.Path}\"");
+            Platform.Reveal(Platform.Local(book.Path));
             return Results.Ok();
         });
 

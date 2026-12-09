@@ -15,6 +15,7 @@ Dernière version : **[Releases](https://github.com/AdamchDarkness/nas-reader/re
 | `NasReader-Setup-x.y.z.exe` | Windows 10 / 11 : installateur, avec mises à jour automatiques |
 | `NasReader-x.y.z.apk` | Android 8 et plus : téléphone et tablette |
 | `NasReader-x.y.z-portable.exe` | Windows sans installation (pas de mise à jour automatique) |
+| `NasReader-x.y.z-mac-intel.dmg` | Mac Intel, macOS 13 ou plus récent (pas de mise à jour automatique) |
 
 ## Ce que fait l'appli
 
@@ -58,6 +59,19 @@ Dernière version : **[Releases](https://github.com/AdamchDarkness/nas-reader/re
    en arrière-plan.
 
 Windows utilise les identifiants déjà enregistrés pour `\\lord_of_adam` : rien à saisir.
+
+### Mac
+
+1. Ouvre `NasReader-x.y.z-mac-intel.dmg` et glisse **Nas Reader** dans **Applications**.
+2. L'appli n'est pas signée par Apple : la première fois, fais **clic droit → Ouvrir**, puis **Ouvrir**
+   (ou Réglages Système → Confidentialité et sécurité → **Ouvrir quand même**).
+3. Au premier scan, le Mac propose de se connecter à `smb://lord_of_adam` : choisis tous les partages et
+   coche « Mémoriser ce mot de passe dans mon trousseau ». Tu peux aussi les connecter d'avance dans le Finder
+   (Aller → Se connecter au serveur). Si le nom ne répond pas, connecte-les par l'adresse IP de la NAS : Nas Reader
+   les reconnaît aussi.
+
+Les livres gardent le même identifiant que sur le PC et le téléphone : progression, favoris et listes se
+synchronisent comme ailleurs. Les données de l'appli sont dans `~/Library/Application Support/NasReader`.
 
 ### Android
 
@@ -184,6 +198,8 @@ Android n'accepte une mise à jour que si elle est signée avec la même clé.
 | Dossier | Contenu |
 |---|---|
 | `src/NasReader/` | Appli Windows : C# .NET 10, WinForms + WebView2, serveur local ASP.NET Core |
+| `src/NasReader.Mac/` | Appli Mac : le même serveur, dans une fenêtre [Photino](https://www.tryphotino.io/) ; PDF avec PDFium |
+| `installer/mac/` + `.github/workflows/mac.yml` | Construction du `.app` et du `.dmg`, sur un Mac de GitHub à chaque release |
 | `src/NasReader/wwwroot/index.html` | L'interface, **partagée** par Windows et Android |
 | `android/` | Appli Android : Kotlin, WebView + serveur local NanoHTTPD |
 | `nas/nasreader-service.py` | Service facultatif de la Synology (Python 3, sans dépendance) |

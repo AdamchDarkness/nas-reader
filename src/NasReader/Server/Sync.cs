@@ -20,6 +20,9 @@ public static class Sync
     public static string Folder(Settings s) =>
         string.IsNullOrWhiteSpace(s.SyncFolder) ? $@"\\{s.Nas}\Comics Mangas Livre\.nasreader" : s.SyncFolder.TrimEnd('\\');
 
+    /// <summary>The same folder, where this computer can open it (on a Mac, under /Volumes).</summary>
+    public static string LocalFolder(Settings s) => Platform.Local(Folder(s));
+
     public static void Start()
     {
         _periodic ??= new System.Threading.Timer(_ => _ = RunAsync(), null, TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(2));
@@ -39,7 +42,7 @@ public static class Sync
         if (!await Gate.WaitAsync(0)) return;
         try
         {
-            var dir = Folder(s);
+            var dir = LocalFolder(s);
             var file = Path.Combine(dir, "userdata.json");
             Directory.CreateDirectory(dir);
 
