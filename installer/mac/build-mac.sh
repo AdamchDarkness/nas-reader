@@ -44,9 +44,9 @@ done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/app.icns"
 
 # Ad hoc signature: every library, then the app itself.
-find "$APP/Contents/MacOS" -type f | while read -r f; do
-  if file -b "$f" | grep -q "Mach-O"; then codesign --force --sign - "$f"; fi
-done
+# .NET keeps its .dll files next to the executable: they must be signed too.
+ls "$APP/Contents/MacOS" | grep -iE "pdfium|skia|photino" || { echo "bibliothèque native manquante" >&2; exit 1; }
+find "$APP/Contents/MacOS" -type f -print0 | xargs -0 codesign --force --sign -
 codesign --force --sign - "$APP"
 codesign --verify --verbose "$APP"
 
